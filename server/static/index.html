@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Vision GUI Agent — Control Panel</title>
+  <style>
+    :root { --bg:#0f1420; --panel:#171e2e; --line:#2a3550; --fg:#e6ecff; --muted:#8ea0c8;
+            --ok:#3ddc84; --bad:#ff6b6b; --accent:#5b8cff; }
+    * { box-sizing: border-box; }
+    body { margin:0; font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;
+           background:var(--bg); color:var(--fg); }
+    header { padding:16px 20px; border-bottom:1px solid var(--line); display:flex;
+             align-items:baseline; gap:12px; }
+    h1 { font-size:16px; margin:0; }
+    .badge { font-size:11px; color:var(--muted); border:1px solid var(--line);
+             padding:2px 8px; border-radius:99px; }
+    main { display:grid; grid-template-columns: 380px 1fr; gap:16px; padding:16px 20px; }
+    .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; }
+    label { display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
+    input[type=text], input[type=number] { width:100%; background:#0c111c; color:var(--fg);
+      border:1px solid var(--line); border-radius:6px; padding:8px; font:inherit; }
+    .row { display:flex; gap:14px; align-items:center; margin-top:10px; }
+    .row label { margin:0; }
+    button { font:inherit; cursor:pointer; border-radius:6px; padding:9px 14px; border:1px solid var(--line); }
+    .go { background:var(--accent); color:#fff; border-color:var(--accent); width:100%; margin-top:14px; }
+    .stop { background:var(--bad); color:#fff; border-color:var(--bad); }
+    .steps { max-height:60vh; overflow:auto; }
+    .step { border:1px solid var(--line); border-left:3px solid var(--muted); border-radius:6px;
+            padding:8px 10px; margin-bottom:8px; }
+    .step.ok { border-left-color:var(--ok); }
+    .step.fail { border-left-color:var(--bad); }
+    .step .h { display:flex; justify-content:space-between; color:var(--muted); font-size:12px; }
+    .step .act { font-weight:bold; margin:2px 0; }
+    .step .exp { color:var(--muted); font-size:12px; }
+    .status { font-size:12px; padding:2px 8px; border-radius:99px; border:1px solid var(--line); }
+    .s-success { color:var(--ok); border-color:var(--ok); }
+    .s-failed, .s-timeout { color:var(--bad); border-color:var(--bad); }
+    .runs td { padding:4px 8px; border-bottom:1px solid var(--line); font-size:12px; }
+    .muted { color:var(--muted); }
+    a { color:var(--accent); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Vision GUI Automation Agent</h1>
+    <span class="badge" id="backend">backend: …</span>
+    <span class="muted">human-in-the-loop control panel</span>
+  </header>
+  <main>
+    <section class="panel">
+      <label for="goal">Goal</label>
+      <input type="text" id="goal" value="Open the text editor, type 'hello world', and save the file as notes.txt" />
+      <div class="row">
+        <input type="checkbox" id="verify" checked /><label for="verify">verify + replan</label>
+        <input type="checkbox" id="dry" /><label for="dry">dry run</label>
+      </div>
+      <label for="err">Sim planner error rate (demo)</label>
+      <input type="number" id="err" value="0.35" step="0.05" min="0" max="1" />
+      <button class="go" id="go">▶ Run task</button>
+      <button class="stop" id="stopBtn" style="display:none;width:100%;margin-top:8px;">■ Stop (kill switch)</button>
+      <p class="muted" id="hint" style="margin-top:14px;">
+        Runs stream live below. Everything is logged to <code>runs/&lt;id&gt;/</code>.
+      </p>
+    </section>
+
+    <section class="panel">
+      <div class="row" style="justify-content:space-between;margin-top:0;">
+        <strong id="curGoal">No run yet</strong>
+        <span class="status" id="curStatus"></span>
+      </div>
+      <div class="steps" id="steps"></div>
+      <h3 class="muted" style="font-size:12px;">Recent runs</h3>
+      <table class="runs" style="width:100%;border-collapse:collapse;"><tbody id="runs"></tbody></table>
+    </section>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let currentRun = null;
+
+    fetch('/health').then(r => r.json()).then(d => $('backend').textContent = 'backend: ' + d.backend);
+
+    async function refreshRuns() {
+      const d = await (await fetch('/api/runs')).json();
+      $('runs').innerHTML = d.runs.slice(0, 12).map(r => `
+        <tr><td><a href="/api/runs/${r.run_id}" target="_blank">${r.run_id}</a></td>
+        <td class="muted">${r.goal.slice(0,42)}</td>
+        <td class="status s-${r.status}">${r.status}</td>
+        <td class="muted">${r.steps} steps</td>
+        <td class="muted">${r.verify_enabled ? 'verify' : 'baseline'}${r.dry_run ? ' · dry' : ''}</td></tr>`).join('');
+    }
+
+    function renderStep(s) {
+      if (s._start) { $('steps').innerHTML = ''; return; }
+      if (s._end || s.error) return;
+      const cls = s.verify_ok === true ? 'ok' : (s.verify_ok === false ? 'fail' : '');
+      const a = s.action || {};
+      const div = document.createElement('div');
+      div.className = 'step ' + cls;
+      div.innerHTML = `<div class="h"><span>step ${s.step_index}${s.attempt ? ' · retry '+s.attempt : ''}</span>
+          <span>${s.latency_ms||0} ms</span></div>
+        <div class="act">${a.action || '?'} ${a.element_id!=null ? '#'+a.element_id : ''} ${a.text ? '“'+a.text+'”' : ''}</div>
+        <div class="exp">expect: ${s.expect || '—'}${s.verify_detail ? ' · '+s.verify_detail : ''}</div>
+        ${s.error ? '<div class="exp" style="color:var(--bad)">'+s.error+'</div>' : ''}`;
+      $('steps').appendChild(div);
+      $('steps').scrollTop = $('steps').scrollHeight;
+    }
+
+    async function run() {
+      const body = {
+        goal: $('goal').value,
+        verify: $('verify').checked,
+        dry_run: $('dry').checked,
+        error_rate: parseFloat($('err').value),
+      };
+      const d = await (await fetch('/api/run', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)})).json();
+      currentRun = d.run_id;
+      $('curGoal').textContent = body.goal;
+      $('curStatus').textContent = 'running'; $('curStatus').className = 'status';
+      $('stopBtn').style.display = 'block';
+
+      const es = new EventSource('/api/stream/' + d.run_id);
+      es.onmessage = (ev) => {
+        const s = JSON.parse(ev.data);
+        renderStep(s);
+        if (s._end) {
+          $('curStatus').textContent = s.status;
+          $('curStatus').className = 'status s-' + s.status;
+          $('stopBtn').style.display = 'none';
+          es.close(); refreshRuns();
+        }
+      };
+      es.onerror = () => { es.close(); $('stopBtn').style.display='none'; refreshRuns(); };
+    }
+
+    $('go').onclick = run;
+    $('stopBtn').onclick = () => currentRun && fetch('/api/stop/' + currentRun, {method:'POST'});
+    refreshRuns();
+    setInterval(refreshRuns, 4000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+# ---------------------------------------------------------------------------
+# Task suite.
+#
+# `sim_tasks` run headless against the deterministic simulated desktop
+# (agent/sim). They are what the CI eval measures, because they give a
+# reproducible success number and a reproducible no-verification baseline.
+#
+# `real_tasks` document the intended real-desktop suite (OmniParser +
+# pyautogui + a VLM planner). They are NOT run in CI -- they need a GPU, a
+# display, and a model API key -- but they are listed here so the scope of
+# the agent is explicit and honest.
+# ---------------------------------------------------------------------------
+
+sim_tasks:
+  - id: dark_mode_on
+    goal: "Open Settings and turn on dark mode"
+    app: settings
+    success:
+      dark_mode_is: true
+
+  - id: type_hello
+    goal: "Open the text editor and type 'hello world'"
+    app: editor
+    success:
+      editor_text_contains: "hello world"
+
+  - id: save_as_notes
+    goal: "Open the text editor, type 'meeting notes' and save the file as notes.txt"
+    app: editor
+    success:
+      saved_filename_equals: notes.txt
+      editor_text_contains: "meeting notes"
+
+  - id: save_as_report
+    goal: "In the text editor write 'quarterly report' then save it as report.md"
+    app: editor
+    success:
+      saved_filename_equals: report.md
+      editor_text_contains: "quarterly report"
+
+  - id: type_todo
+    goal: "Open the text editor and type 'buy milk'"
+    app: editor
+    success:
+      editor_text_contains: "buy milk"
+
+# Documented-only: the real-desktop suite this architecture targets on
+# Windows. Kept out of CI on purpose (needs GPU/display/model key).
+real_tasks:
+  - id: notepad_save
+    goal: "Open Notepad, type a shopping list, and save it as list.txt in Documents"
+    app: notepad
+  - id: settings_dark
+    goal: "Open Windows Settings and enable dark mode"
+    app: settings
+  - id: calc_add
+    goal: "Open Calculator and compute 12 + 30"
+    app: calculator

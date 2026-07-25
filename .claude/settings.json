@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(python -m pytest:*)",
+      "Bash(python -m eval.run_eval:*)",
+      "Bash(python -m agent.cli:*)",
+      "Bash(pip install -r requirements.txt)",
+      "Bash(uvicorn server.app:app:*)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pip install -q -r requirements.txt >/dev/null 2>&1 || true"
+          }
+        ]
+      }
+    ]
+  }
+}

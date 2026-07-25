@@ -1,0 +1,19 @@
+# Extra dependencies for the REAL desktop backend (Windows target).
+# Not needed for the sim backend, the eval, or the tests.
+#
+# Install on the target machine:  pip install -r requirements-real.txt
+#
+# NOTE on licensing: OmniParser V2's icon-detection weights are YOLO-based
+# and distributed under AGPL-3.0. Review that license before any deployment.
+
+-r requirements.txt
+
+pyautogui>=0.9.54       # mouse/keyboard actuation (needs a display)
+mss>=9.0                # fast screen capture
+pygetwindow>=0.0.9      # active-window title (perception context)
+openai>=1.30            # OpenAI-compatible client for DashScope/Qwen, Zhipu/GLM
+
+# OmniParser V2 + its model stack are installed separately following the
+# upstream instructions (torch, ultralytics, transformers, the omniparser
+# package, and the downloaded weights under ./weights). Pinning them here
+# would tie you to a CUDA build; see README "Real desktop setup".
